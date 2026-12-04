@@ -848,7 +848,7 @@ Exige terminal interativo. Para automação, use os comandos diretamente.
 
 | Variável | Descrição | Padrão |
 |---|---|---|
-| `DEPLOY_KIT_REPO` | Repositório do kit a clonar quando não houver um clone local em `~/starter-kit`, `~/kit` ou `./starter-kit` | o [starter kit do Spelt](https://github.com/Codijo/starter-kit.spelt.com.br) |
+| `DEPLOY_KIT_REPO` | Repositório do kit a clonar quando não houver um clone local em `~/starter-kit`, `~/kit` ou `./starter-kit` | o [starter kit do Spelt](https://github.com/Codijo/kit.spelt.dev) |
 
 > Esta biblioteca **não depende do kit**. O `deploy-scaffold-project` copia de
 > qualquer diretório que receba em `--from-kit`, e sem a flag gera o projeto com
@@ -1066,7 +1066,7 @@ Não há registry, organização nem nome de projeto escritos no script.
 | [`docs/coolify-performance.md`](docs/coolify-performance.md) | **Quanto dar a uma app, e o que ajustar quando apertar.** Começa onde o setup termina. O `pm.max_children` se calcula sozinho a partir do limite de memória do container, então o ajuste que importa é esse limite no painel — não uma env. Traz a tabela completa das `PHP_*` e `FPM_*` com os defaults reais da imagem, o método para dimensionar memória e CPU, o *stop grace period* por papel, e os dois sintomas que enganam: pool cheio com CPU ociosa, e worker morto por OOM sem o container reiniciar. |
 | [`docs/use-cases.md`](docs/use-cases.md) | **Sete cenários com os comandos na ordem.** Projeto seu sem o kit, SaaS a partir do kit, segundo produto na mesma máquina, entrar num projeto que já existe, desenvolver contra uma VM. Comece por aqui se souber o que quer fazer mas não por onde. |
 | [`docs/development-environment.md`](docs/development-environment.md) | O registro das decisões: por que o `deploy-run dev` usa o contexto Docker e o `prd` não, e os doze defeitos que só apareceram rodando o fluxo numa máquina limpa. |
-| [Starter Kit](https://github.com/Codijo/starter-kit.spelt.com.br) | Um SaaS em Laravel que sobe com esta biblioteca — o consumidor de referência dela. Bom lugar para ver os scripts em uso real. |
+| [Starter Kit](https://github.com/Codijo/kit.spelt.dev) | Um SaaS em Laravel que sobe com esta biblioteca — o consumidor de referência dela. Bom lugar para ver os scripts em uso real. |
 | `--help` | Todo script tem. É a referência mais curta e a que nunca fica desatualizada. |
 
 ---

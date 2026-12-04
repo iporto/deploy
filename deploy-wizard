@@ -140,7 +140,7 @@ _titulo "O que já existe nesta máquina"
 # A biblioteca não depende do kit: ela só sabe copiar de um diretório que lhe
 # entreguem. Esta URL é o atalho de conveniência para quem não tem um clone à
 # mão — e é sobrescrevível, para que um kit próprio use o mesmo assistente.
-KIT_REPO="${DEPLOY_KIT_REPO:-https://github.com/Codijo/starter-kit.spelt.com.br.git}"
+KIT_REPO="${DEPLOY_KIT_REPO:-https://github.com/Codijo/kit.spelt.dev.git}"
 
 KIT_ENCONTRADO=""
 for c in ~/starter-kit ~/kit ./starter-kit; do

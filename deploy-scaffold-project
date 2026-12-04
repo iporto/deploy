@@ -232,6 +232,21 @@ _instanciar_kit() {
       return 1
     fi
     _reescrever_env "$dst" "$app"
+    _reescrever_supervisord "$dst" "$app"
+  done
+}
+
+# Os programas do Supervisor (Horizon) trazem o caminho ABSOLUTO do app dentro do
+# container. No kit esse caminho é o do próprio kit; sem a troca, o Horizon do
+# produto novo procura o artisan num diretório que não existe e morre em loop —
+# com a fila parada e nenhum erro na tela de quem subiu o ambiente.
+_reescrever_supervisord() {
+  local dst="$1" app="$2" f
+  [[ -d "$dst/.supervisord" ]] || return 0
+  for f in "$dst"/.supervisord/*.conf; do
+    [[ -f "$f" ]] || continue
+    # spelt.kit é o nome que o diretório teve no kit até 2026-12.
+    _sed_i -E "s#/var/www/html/${app}\.spelt\.(dev|kit)#/var/www/html/${app}.${DOMAIN}#g" "$f"
   done
 }
 
