@@ -3,6 +3,19 @@
 #    dev` num Mac arm64 contra uma VM x86 (contexto ssh://) sobe os containers em
 #    arm64 ("exec format error") e o pull traz as duas arquiteturas, dobrando o
 #    disco. Padrão amd64; Docker LOCAL em arm64 define APP_PLATFORM=linux/arm64.
+# Imagem PHP de todos os services deste stack, num unico lugar.
+# Para experimentar outra tag sem editar arquivo versionado:
+#   PHP_IMAGE=iporto99/php-8-4:latest docker compose -f docker-compose.dev.yml up -d
+x-php-image: &php_image ${PHP_IMAGE:-iporto99/php-8-4:2.0}
+
+# Services deste stack que NAO servem php-fpm na porta 9000 (init com
+# `npm run dev`, sidecar com `tail -f`, worker do supervisord). A imagem
+# iporto99/php-8-4:2.0 traz um HEALTHCHECK que consulta /ping do FPM, entao sem
+# isto o container seria marcado unhealthy e o orquestrador pode reinicia-lo em
+# loop. O `php` serve FPM, mas na 9001 (ver o healthcheck proprio dele).
+x-no-healthcheck: &no_healthcheck
+  disable: true
+
 services:
   nginx:
     platform: ${APP_PLATFORM:-linux/amd64}
@@ -56,7 +69,7 @@ services:
 
   php:
     platform: ${APP_PLATFORM:-linux/amd64}
-    image: iporto99/php-8-3:1.5
+    image: *php_image
     container_name: ${APP_PROJECT_NAME}-php
     profiles:
       - "development"
@@ -67,6 +80,7 @@ services:
       - ALLOW_OVERRIDE=true
     working_dir: /var/www/html
     volumes:
+      - ${REMOTE_BASE_PATH}/.docker/Php/conf.d/zzz-dev.ini:/usr/local/etc/php/conf.d/zzz-dev.ini
       - ${REMOTE_BASE_PATH}/code/www.__DOMAIN__:/var/www/html/www.__DOMAIN__:rw
       - ${REMOTE_BASE_PATH}/code/api.__DOMAIN__:/var/www/html/api.__DOMAIN__:rw
       - ${REMOTE_BASE_PATH}/code/platform.__DOMAIN__:/var/www/html/platform.__DOMAIN__:rw
@@ -77,10 +91,20 @@ services:
     networks:
       - shared
     restart: unless-stopped
+    # O HEALTHCHECK da imagem consulta /ping na 9000, mas o pool [www] montado de
+    # .docker/Php/conf/sites-enabled/zz-docker.conf sobrescreve o da imagem:
+    # escuta na 9001 e responde em /fpm-ping. Sem isto o container fica unhealthy.
+    healthcheck:
+      test: ["CMD-SHELL", "SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9001 2>/dev/null | grep -q pong"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   php-api:
     platform: ${APP_PLATFORM:-linux/amd64}
-    image: iporto99/php-8-3:1.5
+    image: *php_image
+    healthcheck: *no_healthcheck
     container_name: ${APP_PROJECT_NAME}-php-api
     profiles:
       - "development"
@@ -91,6 +115,7 @@ services:
       - ALLOW_OVERRIDE=true
     working_dir: /var/www/html
     volumes:
+      - ${REMOTE_BASE_PATH}/.docker/Php/conf.d/zzz-dev.ini:/usr/local/etc/php/conf.d/zzz-dev.ini
       - ${REMOTE_BASE_PATH}/code/api.__DOMAIN__:/var/www/html/api.__DOMAIN__:rw
     networks:
       - shared
@@ -99,7 +124,7 @@ services:
 
   php-console:
     platform: ${APP_PLATFORM:-linux/amd64}
-    image: iporto99/php-8-3:1.5
+    image: *php_image
     container_name: ${APP_PROJECT_NAME}-php-console
     profiles:
       - "development"
@@ -109,7 +134,7 @@ services:
       - PGID=${APP_GID:-1000}
       - TZ=Etc/GMT-3
     volumes:
-      # - ${REMOTE_BASE_PATH}/code/:/var/www/html:rw
+      - ${REMOTE_BASE_PATH}/.docker/Php/conf.d/zzz-dev.ini:/usr/local/etc/php/conf.d/zzz-dev.ini
       - ${REMOTE_BASE_PATH}/code/api.__DOMAIN__:/var/www/html/api.__DOMAIN__:rw
       # Configurações para Cron
       - ${REMOTE_BASE_PATH}/.docker/Console/cron.d/crontab:/etc/cron.d/crontab:ro      
@@ -135,12 +160,13 @@ services:
 
   env-www:
     platform: ${APP_PLATFORM:-linux/amd64}
-    image: iporto99/php-8-3:1.5
+    image: *php_image
+    healthcheck: *no_healthcheck
     container_name: ${APP_PROJECT_NAME}-env-www
-    # Fora do profile "development" de propósito: o www é opcional no kit.
-    # Ative com COMPOSE_EXTRA_PROFILES=www no .env.dev — sem editar este arquivo.
+    #@www-off # Fora do profile "development": o projeto nasceu sem o www.
+    #@www-off # Ative com COMPOSE_EXTRA_PROFILES=www no .env, sem editar este arquivo.
     profiles:
-      - "www"
+      - "__WWW_PROFILE__"
     environment:
       - PUID=${APP_UID:-1000}
       - PGID=${APP_GID:-1000}
@@ -163,7 +189,8 @@ services:
 
   env-platform:
     platform: ${APP_PLATFORM:-linux/amd64}
-    image: iporto99/php-8-3:1.5
+    image: *php_image
+    healthcheck: *no_healthcheck
     container_name: ${APP_PROJECT_NAME}-env-platform
     profiles:
       - "development"

@@ -62,11 +62,14 @@ SLUG="${SLUG:-${DOMAIN%%.*}}"
 # está na lista HSTS preload (foi isso que inviabilizou o .dev).
 DEVDOMAIN="${DEVDOMAIN:-${SLUG}.test}"
 DIR="${DIR:-./deploy.${DOMAIN}}"
-# Um compose só: o env-www vive no profile "www" e fica inerte até ser pedido.
+# Um compose só. Com o www na lista, o env-www sobe no profile "development" como os
+# demais; sem ele, fica no profile "www", inerte até alguém pôr "www" em
+# COMPOSE_EXTRA_PROFILES. As linhas marcadas com #@www-off no template são o
+# comentário que explica isso, e só fazem sentido no segundo caso.
 COMPOSE="docker-compose.dev.yml"
 case "$APPS" in
-  api,platform)     WWW=false ;;
-  api,platform,www) WWW=true ;;
+  api,platform)     WWW=false; WWW_PROFILE=www;         WWW_SED='s/#@www-off //' ;;
+  api,platform,www) WWW=true;  WWW_PROFILE=development; WWW_SED='/#@www-off/d' ;;
   *) echo "${RED}--apps aceita 'api,platform' ou 'api,platform,www'${NC}" >&2; exit 2 ;;
 esac
 
@@ -128,7 +131,8 @@ case "$_abs_dir" in
 esac
 
 _render() { sed -e "s/__DOMAIN__/${DOMAIN}/g" -e "s/__DEVDOMAIN__/${DEVDOMAIN}/g" \
-                -e "s/__PROJECT__/${SLUG}/g"  -e "s/__DEVIP__/${DEVIP}/g" "$1"; }
+                -e "s/__PROJECT__/${SLUG}/g"  -e "s/__DEVIP__/${DEVIP}/g" \
+                -e "s/__WWW_PROFILE__/${WWW_PROFILE}/g" -e "$WWW_SED" "$1"; }
 
 # origem|destino
 FILES=(
@@ -147,6 +151,9 @@ FILES=(
   ".docker/Nginx/conf/sites-enabled/platform.conf|.docker/Nginx/conf/sites-enabled/platform.conf"
   ".docker/Php/conf/php-ini/php.ini|.docker/Php/conf/php-ini/php.ini"
   ".docker/Php/conf.d/php-fpm.conf|.docker/Php/conf.d/php-fpm.conf"
+  # Opcache de DEV (validate_timestamps=1). Sem ele a imagem 8.4 mantém o
+  # bytecode de produção e editar um .php não tem efeito até reiniciar.
+  ".docker/Php/conf.d/zzz-dev.ini|.docker/Php/conf.d/zzz-dev.ini"
   ".docker/Php/conf/sites-enabled/zz-docker.conf|.docker/Php/conf/sites-enabled/zz-docker.conf"
   # O serviço php-console monta estes três. Sem eles o Docker cria diretórios
   # vazios no lugar dos arquivos, e o container morre com "not a directory".
@@ -233,6 +240,7 @@ _instanciar_kit() {
     fi
     _reescrever_env "$dst" "$app"
     _reescrever_supervisord "$dst" "$app"
+    _ignorar_mutagen "$dst"
   done
 }
 
@@ -259,7 +267,24 @@ else
   _sed_i() { sed -i '' "$@"; }       # BSD / macOS
 fi
 
-# Aponta o .env.example do app para a infra local e para este produto.
+# O mutagen.yml do app tem o caminho absoluto e o usuário de cada máquina — o
+# modelo versionado é o mutagen.yml.example. No kit quem o ignorava era o
+# .gitignore da RAIZ do monorepo, que não vem junto: sem esta linha o primeiro
+# `git add -A` do app gerado levaria o arquivo de quem rodou o scaffold.
+_ignorar_mutagen() {
+  local f="$1/.gitignore"
+  grep -qxE '/?mutagen\.yml' "$f" 2>/dev/null && return 0
+  {
+    echo
+    echo "# Sessão do Mutagen: caminho absoluto e usuário da máquina de cada dev."
+    echo "# O modelo versionado é o mutagen.yml.example."
+    echo "mutagen.yml"
+  } >> "$f"
+}
+
+# Aponta o .env.example do app para a infra local e para este produto. O que é
+# segredo (as credenciais do --db-env) vai só para o .env, que o .gitignore do
+# app exclui: o .env.example é versionado e entra no primeiro commit.
 _reescrever_env() {
   local dst="$1" app="$2" f="$1/.env.example"
   [[ -f "$f" ]] || return 0
@@ -278,6 +303,10 @@ _reescrever_env() {
     -e "s|^VITE_URL=.*|VITE_URL=http://${app}.${DEVDOMAIN}|" \
     -e "s|^VITE_HMR_HOST=.*|VITE_HMR_HOST=${app}.${DEVDOMAIN}|" \
     "$f"
+  # O .env nasce da cópia já reescrita. O init-laravel.sh faria a mesma cópia na
+  # primeira subida, mas sem as credenciais — e o app subiria sem acesso ao banco.
+  local env="$dst/.env"
+  cp "$f" "$env" && chmod 600 "$env"
   # Credenciais do createdb, quando fornecidas.
   if [[ -n "$DB_ENV" ]]; then
     local k v
@@ -286,7 +315,7 @@ _reescrever_env() {
     #    expressão sed inválida, e o erro não diria de onde veio.
     while IFS='=' read -r k v; do
       [[ "$k" =~ ^[A-Z][A-Z0-9_]*$ ]] || continue
-      _sed_i "s|^${k}=.*|${k}=${v}|" "$f"
+      _sed_i "s|^${k}=.*|${k}=${v}|" "$env"
     done < "$DB_ENV"
   fi
 }
@@ -318,6 +347,13 @@ _iniciar_repos() {
       # só vale porque ainda não há commit nenhum.
       git symbolic-ref HEAD refs/heads/main 2>/dev/null || true
       git add -A || exit 1
+      # ⚠️ O .env de cada app carrega as credenciais do --db-env. O .gitignore do
+      #    kit o exclui; se um dia deixar de excluir, o segredo entraria no
+      #    primeiro commit em silêncio. Melhor não commitar nada.
+      if git diff --cached --name-only | grep -qE '(^|/)\.env$'; then
+        echo "  ${RED}!${NC} ${nome} — um .env entraria no commit; confira o .gitignore" >&2
+        exit 1
+      fi
       git commit -q -m "chore: ponto de partida gerado pelo starter kit" || exit 1
     ) && echo "  ${GREEN}+${NC} ${nome} — repositório iniciado (branch main)" \
       || echo "  ${YELLOW}!${NC} ${nome} — git init falhou (configure user.name/user.email)"
@@ -532,7 +568,7 @@ if $APPLY; then
     fi
     if [[ -z "$DB_ENV" ]]; then
       echo "  ${n}. criar o banco:    deploy-infra createdb ${SLUG}"
-      echo "     e colar as credenciais nos .env.example dos apps"; n=$((n+1))
+      echo "     e colar as credenciais nos .env dos apps (nunca no .env.example)"; n=$((n+1))
     fi
     # ⚠️ Sem esta linha o navegador não erra: vai para a internet. Sintoma que não
     #    aponta para a causa — por isso é passo explícito, não nota de rodapé.

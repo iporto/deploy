@@ -1,47 +1,26 @@
-#Terraform
-**/.terraform.lock.hcl
-**/.terraform
-**/terraform.tfstate
-**/terraform.tfstate.backup
-**/.terraformrc
-
 # Padrão
 .DS_Store
+**/backup*/
 **/data/*
 /code/*
 
-# ─── Ambiente ────────────────────────────────────────────────────────────────
-# Env em texto puro NUNCA é versionado. O .env é o env de DESENVOLVIMENTO —
-# valores reais, locais de cada dev. O template versionado é o .env.example.
+# O env de desenvolvimento é o .env: texto puro, valores reais de cada dev.
+# O template versionado é o .env.example — copie e preencha.
+# Abaixo, o nome legado, de antes de ele virar o .env:
+.env.dev
+
+# === PADRAO CODIJO/IPORTO - replicado entre projetos (editar em todos ou em nenhum) ===
+# Ambiente: .env em texto puro nunca entra no git.
+# Envs de ambiente (.env.prd, .envs/*) seguem as regras proprias deste repo -
+# este bloco so ADICIONA exclusoes, nunca reinclui nada.
 .env
 **/.env
-.envs/*.env
 *.env.decrypted
 *.env.plain
 
-# ⚠️ As três linhas abaixo abrem exceção para os envs de AMBIENTE — e só fazem
-#    sentido se este projeto usar SOPS, com um .sops.yaml na raiz. Sem SOPS,
-#    elas deixam um .env.prd em TEXTO PURO entrar no git, e o git guarda para
-#    sempre. Descomente somente depois de configurar a criptografia.
-# !.envs/*.env.prd
-# !.envs/*.env.dev
-# !.envs/*.env.stg
-
-# Caches e uploads gerados em runtime
-**/_cache/*
-**/_files/*
-.docker/Watchtower/config.json
-
-# Kamal
-.kamal/secrets
-
-# ─── Backups ─────────────────────────────────────────────────────────────────
-# A barra final ignora o DIRETÓRIO inteiro, não só o conteúdo: pega backups/,
-# backups-legacy/, backup-2026/ e qualquer aninhamento dentro deles.
-**/backup*/
-
-# Nome legado do env de desenvolvimento, antes de ele virar o .env.
-.env.dev
+# Claude Code: configuracao da maquina, nao do projeto.
+.claude/
+# === FIM PADRAO ===
 
 # Anotações privadas do responsável técnico: nunca entram no git, na imagem nem no rsync.
 .secret/
