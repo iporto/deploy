@@ -24,6 +24,13 @@ php artisan config:cache
 php artisan route:cache  >/dev/null 2>&1 || true
 php artisan view:cache   >/dev/null 2>&1 || true
 
+# ⚠️ Os caches saem ANTES do supervisord subir o FPM, e isso importa: a base 8.4 roda o
+#    opcache com validate_timestamps=0 (zz-app.ini), então o FPM nunca reconfere o mtime de
+#    um .php que já compilou. Um `php artisan config:cache` (ou route/view) rodado DEPOIS do
+#    boot, no terminal do painel, regrava bootstrap/cache/*.php e o FPM segue servindo a
+#    versão antiga até o container reiniciar. Mudou env ou config em produção: redeploy ou
+#    restart, não artisan no terminal.
+
 # Storage/cache: dono = usuário do POOL php-fpm — casar dono ↔ processo é o que permite
 # fechar em 775 (não 777). Varia por base: www-data na imagem do kit, 1000 no pool custom
 # do modelo antigo. Detecta do próprio pool pra não hardcodar (senão o worker não escreve a sessão).

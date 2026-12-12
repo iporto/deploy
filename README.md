@@ -824,8 +824,12 @@ Detectado sozinho, ou forçado com `--type`:
 | `web` | `package.json` + `vite.config.*` | + `npm run build` |
 
 > [!NOTE]
-> O template assume a base `iporto99/php-8-3` — a mesma do dev, o que garante
-> paridade de runtime. É nela que se muda versão de PHP e extensões, não aqui.
+> Os Dockerfiles de produção que o `deploy-scaffold-project` gera em `.docker/Code/<app>/`
+> partem de `iporto99/php-8-4:2.0`, a mesma imagem do `PHP_IMAGE` do compose de dev: a
+> paridade de runtime é de versão de PHP e extensões. A configuração difere de propósito:
+> em produção vale o `zz-app.ini` da base (opcache com `validate_timestamps=0`, JIT
+> ligado); em dev o compose monta o `zzz-dev.ini` por cima. Versão de PHP e extensões se
+> mudam na imagem base e depois na tag do `FROM` e do `PHP_IMAGE`, juntas.
 
 ---
 

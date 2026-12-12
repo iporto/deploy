@@ -5,7 +5,7 @@
 #
 #    __APP__ é substituído pelo scaffold pelo diretório do app.
 # Imagem de produção da API.
-# Base = a MESMA imagem custom do dev → paridade de runtime (PHP 8.3 + extensões).
+# Base = a MESMA imagem custom do dev → paridade de runtime (PHP 8.4 + extensões).
 #
 # Diferenças deliberadas vs o padrão "fat" com rsync:
 #   • serve o código direto de /var/www/html (sem rsync p/ volume compartilhado);
@@ -14,7 +14,10 @@
 #   • worker/scheduler são o MESMO image, com CONTAINER_ROLE trocado.
 # Versão FIXA de propósito. Com :latest, um rebuild meses depois troca o PHP
 # embaixo de quem já estava rodando — e o sintoma aparece longe da causa.
-FROM iporto99/php-8-3:1.5
+# A 8.4 traz o php.ini de produção em conf.d/zz-app.ini: opcache com
+# validate_timestamps=0 e JIT tracing, memory_limit 512M, upload/post 64M. Nada
+# aqui o sobrescreve: o override de DEV (zzz-dev.ini) é montado só no compose.
+FROM iporto99/php-8-4:2.0
 
 # nginx é a única peça que a base não traz (no dev ele é um container à parte).
 RUN apt-get update \
@@ -48,5 +51,19 @@ RUN rm -f /etc/nginx/sites-enabled/default \
  && chmod +x /usr/local/bin/entrypoint
 
 EXPOSE 80
+
+# Saúde do container, por papel. A base traz um HEALTHCHECK que pergunta /ping ao
+# FPM na 9000: no papel web ele não passa pelo nginx, e no worker/scheduler não há
+# FPM nenhum, então o container ficaria unhealthy para sempre. Este o substitui:
+#   • web              → curl em /fpm-ping na 80: nginx → FPM, sem tocar no Laravel
+#                        (um banco fora do ar não derruba o container);
+#   • worker/scheduler → o PID 1 é o próprio `php artisan`, via exec no entrypoint:
+#                        se ele cai, o container sai. Não há o que testar além disso.
+# start-period cobre o config:cache/route:cache do entrypoint antes do supervisord.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD case "${CONTAINER_ROLE:-web}" in \
+        worker|scheduler) exit 0 ;; \
+        *) curl -fsS http://127.0.0.1/fpm-ping | grep -q pong ;; \
+      esac
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
 CMD ["supervisord", "-c", "/etc/supervisord.conf", "-n"]
